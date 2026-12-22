@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Brain">
+<meta name="theme-color" content="#0b0c11">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Brain</title>
+<style>
+:root{--bg:#0b0c11;--panel:#101118;--raised:#171923;--line:#222431;--text:#d5d7e2;--muted:#747891;
+  --accent:#8f7df7;--accent-dim:#8f7df726;--mint:#5fe0c8;--danger:#f07a8b}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0}
+button{cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#app{display:grid;grid-template-columns:270px 1fr;height:100dvh}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{display:flex;align-items:center;gap:9px;padding:18px 16px 10px;font-weight:650;letter-spacing:.02em}
+.orb{width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px 2px var(--accent)}
+#sync{margin-left:auto;font-size:11px;font-weight:400;color:var(--muted)}
+#sync.ok::before,#sync.off::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;background:var(--mint)}
+#sync.off::before{background:var(--danger)}
+.tools{padding:4px 12px 8px;display:flex;gap:8px}
+#search{flex:1;min-width:0;background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:6px 11px;font-size:14px}
+#search:focus{border-color:var(--accent)}
+.btn{background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:5px 12px;font-size:13px;transition:.15s}
+.btn:hover{border-color:var(--accent);color:#fff}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#0d0b1c;font-weight:600}
+.btn.danger:hover{border-color:var(--danger);color:var(--danger)}
+#list{overflow-y:auto;flex:1;padding:2px 8px 12px}
+.item{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:9px;margin-bottom:2px}
+.item:hover{background:var(--raised)}
+.item.on{background:var(--accent-dim)}
+.item b{display:block;font-weight:550;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item span{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{color:var(--muted);font-size:13px;padding:10px}
+main{min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+header{display:flex;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;margin-right:auto}
+.seg button{padding:3px 14px;border-radius:7px;font-size:13px;color:var(--muted)}
+.seg button.on{background:var(--raised);color:#fff}
+#graphView{flex:1;min-height:0;position:relative;background:radial-gradient(ellipse at center,#15132a 0%,var(--bg) 68%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.hint{position:absolute;left:18px;bottom:14px;color:var(--muted);font-size:12px;pointer-events:none}
+#noteView{flex:1;min-height:0;overflow-y:auto}
+.page{max-width:720px;margin:0 auto;padding:30px 26px 90px}
+#title{width:100%;font-size:28px;font-weight:700;letter-spacing:-.015em;color:#eceef6;margin-bottom:14px}
+#body{width:100%;min-height:52vh;resize:none;line-height:1.75;overflow:hidden;caret-color:var(--accent)}
+#body::placeholder,#title::placeholder{color:#494c60}
+#preview{min-height:52vh;overflow-wrap:anywhere}
+#preview h1,#preview h2,#preview h3{color:#eceef6;line-height:1.3;margin:22px 0 8px}
+#preview h1{font-size:23px}#preview h2{font-size:19px}#preview h3{font-size:16px}
+#preview p,#preview ul,#preview ol,#preview pre,#preview blockquote{margin-bottom:12px}
+#preview ul,#preview ol{padding-left:22px}
+#preview li.task{list-style:none;margin-left:-20px}
+#preview input[type=checkbox]{accent-color:var(--accent);margin-right:8px}
+#preview code{background:var(--raised);border-radius:5px;padding:1px 6px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+#preview pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px;overflow-x:auto}
+#preview pre code{background:none;padding:0}
+#preview blockquote{border-left:3px solid var(--accent);padding-left:13px;color:var(--muted)}
+#preview a{color:var(--mint);text-decoration:none}
+#preview a.wiki{color:var(--accent);cursor:pointer;border-bottom:1px solid var(--accent-dim)}
+#preview a.wiki.missing{opacity:.55;border-bottom:1px dashed var(--accent)}
+.links{margin-top:34px;border-top:1px solid var(--line);padding-top:14px}
+.links h4{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:8px;font-weight:600}
+.chip{display:inline-block;background:var(--raised);border:1px solid var(--line);border-radius:20px;padding:2px 12px;margin:0 6px 6px 0;font-size:13px}
+.chip:hover{border-color:var(--accent)}
+#suggest{position:fixed;z-index:5;left:50%;bottom:90px;transform:translateX(-50%);width:min(340px,90vw);background:var(--raised);
+  border:1px solid var(--accent);border-radius:12px;padding:5px;box-shadow:0 14px 40px #000a}
+#suggest button{display:block;width:100%;text-align:left;padding:7px 11px;border-radius:8px;font-size:14px}
+#suggest button.on,#suggest button:hover{background:var(--accent-dim)}
+#warn{background:#3a1c25;color:#ffc4cd;font-size:13px;padding:8px 18px}
+[hidden]{display:none!important}
+#tabs{display:none}
+#sync{cursor:pointer}
+#connect{position:fixed;inset:0;z-index:20;overflow-y:auto;display:flex;padding:24px;background:radial-gradient(ellipse at top,#1a1633 0%,var(--bg) 65%)}
+#connect form{margin:auto;width:min(380px,100%)}
+#connect h1{font-size:24px;margin-bottom:6px;display:flex;align-items:center;gap:11px}
+#connect p{color:var(--muted);font-size:13.5px;margin-bottom:18px}
+#connect label{display:block;font-size:12px;color:var(--muted);margin-bottom:12px}
+#connect input{display:block;width:100%;margin-top:4px;background:var(--raised);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--text);font-size:16px}
+#connect input:focus{border-color:var(--accent)}
+#connect .btn{width:100%;padding:10px;font-size:14px;margin-top:4px}
+#connect .btn+.btn{margin-top:8px}
+#connectError{color:var(--danger);font-size:13px;margin-bottom:10px}
+@media (max-width:720px){
+  #app{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+  aside,main{flex:1;min-height:0;border:0}
+  body[data-view=list] main,body:not([data-view=list]) aside{display:none}
+  #tabs{display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  #tabs button{flex:1;padding:12px;font-size:13px;color:var(--muted)}
+  #tabs button.on{color:var(--accent);font-weight:600}
+  .seg{display:none}
+  header{justify-content:flex-end;padding:9px 14px}
+  input,textarea,#search{font-size:16px}
+  #title{font-size:25px}
+  .page{padding:20px 18px 120px}
+  #suggest{bottom:auto;top:calc(env(safe-area-inset-top) + 60px)}
+}
+</style>
+</head>
+<body data-view="graph">
+<div id="app">
+  <aside>
+    <div class="brand"><i class="orb"></i>Brain<span id="sync" role="button" tabindex="0">Saved on device</span></div>
+    <div class="tools">
+      <input id="search" type="search" placeholder="Search notes" aria-label="Search notes">
+      <button class="btn primary" id="new" aria-label="New note">New</button>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <main>
+    <div id="warn" hidden></div>
+    <header>
+      <div class="seg">
+        <button data-go="graph">Graph</button>
+        <button data-go="note">Note</button>
+      </div>
+      <button class="btn" id="fit">Center</button>
+      <button class="btn" id="mode">Read</button>
+      <button class="btn danger" id="del">Delete</button>
+    </header>
+    <section id="graphView">
+      <canvas id="canvas" aria-label="Graph of linked notes"></canvas>
+      <div class="hint" id="hint"></div>
+    </section>
+    <section id="noteView" hidden>
+      <div class="page">
+        <input id="title" placeholder="Untitled" aria-label="Title">
+        <textarea id="body" placeholder="Start writing. Type [[ to link a note." aria-label="Note text"></textarea>
+        <div id="preview" hidden></div>
+        <div class="links" id="backlinks"></div>
+      </div>
+    </section>
+  </main>
+  <nav id="tabs">
+    <button data-go="list">Notes</button>
+    <button data-go="note">Write</button>
+    <button data-go="graph">Graph</button>
+  </nav>
+</div>
+<div id="suggest" hidden></div>
+<div id="connect" hidden>
+  <form id="connectForm">
+    <h1><i class="orb"></i>Brain</h1>
+    <p>Connect this device to your private GitHub repository. You only do this once per device.</p>
+    <label>Repository<input id="repo" placeholder="username/brain-data" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+    <label>Access token<input id="token" type="password" placeholder="github_pat_..." autocomplete="off" required></label>
+    <div id="connectError" hidden></div>
+    <button class="btn primary">Connect</button>
+    <button class="btn" type="button" id="later" hidden>Cancel</button>
+  </form>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const STORE = 'brain.notes';
+
+/* ---------- storage and sync ---------- */
+const API = 'https://api.github.com';
+const CONFIG = 'brain.github';
+let cfg = null, notes = {};
+try { cfg = JSON.parse(localStorage.getItem(CONFIG)); } catch (e) {}
+try { notes = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
+
+function persist() {
+  try { localStorage.setItem(STORE, JSON.stringify(notes)); }
+  catch (e) { warn('This device is out of space. New changes are only kept once they reach GitHub.'); }
+}
+function warn(text) { $('warn').textContent = text; $('warn').hidden = false; }
+function status(text, cls) { $('sync').textContent = text; $('sync').className = cls || ''; }
+
+const SEED = [
+  ['welcome', 'Welcome', '# Your second brain\n\nEvery note is a neuron. Link two notes by typing [[ and picking a title.\n\n- See how to [[Linking notes|link notes]]\n- Explore the [[Graph view]]\n- Jot things in [[Ideas]]\n\nDelete these starter notes whenever you like.'],
+  ['linking', 'Linking notes', 'Type `[[` to link to another note, like [[Welcome]].\n\nLinking to a note that doesn\'t exist yet shows a faint dot in the [[Graph view]]. Tap it to create the note.'],
+  ['graph', 'Graph view', 'Drag to move around, scroll or pinch to zoom, tap a dot to open its note.\n\nSee also [[Linking notes]].'],
+  ['ideas', 'Ideas', '- [ ] My first idea\n\nBack to [[Welcome]]. Maybe a [[Reading list]] next?'],
+];
+
+function github(path, options = {}, token = cfg.token) {
+  return fetch(API + path, {...options, cache: 'no-store', signal: AbortSignal.timeout(20000),
+    headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json'}});
+}
+const failure = status => Object.assign(new Error('GitHub ' + status), {status});
+function toBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const fromBase64 = text => new TextDecoder().decode(Uint8Array.from(atob(text.replace(/\s/g, '')), c => c.charCodeAt(0)));
+
+async function readRemote() {
+  const res = await github(`/repos/${cfg.repo}/contents/notes.json`);
+  if (res.status === 404) return {sha: null, remote: null};
+  if (!res.ok) throw failure(res.status);
+  const file = await res.json();
+  let content = file.content;
+  if (!content && file.size) {                 // files over 1 MB come through the blob API
+    const blob = await github(`/repos/${cfg.repo}/git/blobs/${file.sha}`);
+    if (!blob.ok) throw failure(blob.status);
+    content = (await blob.json()).content;
+  }
+  // A damaged file throws here, so it is never overwritten.
+  const remote = JSON.parse(fromBase64(content)).notes;
+  if (!remote || typeof remote !== 'object') throw new Error('damaged');
+  return {sha: file.sha, remote};
+}
+
+// `base` is the revision this device edited from. Never lose either side of a clash.
+function merge(remote, changes) {
+  let changed = false;
+  for (const {id, title, body, deleted, updated, base = 0} of changes) {
+    const mine = {id, title, body, deleted: !!deleted, updated}, cur = remote[id];
+    if (cur && ['title', 'body', 'deleted'].every(k => mine[k] === cur[k])) continue;
+    if (!cur) remote[id] = {...mine, rev: 1};
+    else if (base === cur.rev || (cur.deleted && !mine.deleted)) remote[id] = {...mine, rev: cur.rev + 1};
+    else if (mine.deleted) continue;           // edited elsewhere since: the edit wins
+    else {
+      const copy = title + ' (conflict copy)';
+      if (Object.values(remote).some(n => !n.deleted && n.title === copy && n.body === body)) continue;
+      const nid = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      remote[nid] = {...mine, id: nid, title: copy, rev: 1};
+    }
+    changed = true;
+  }
+  return changed;
+}
+
+async function exchange(sent) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let {sha, remote} = await readRemote(), write = false;
+    if (!remote) {
+      remote = {}; write = true;
+      if (!Object.keys(notes).length)
+        for (const [id, title, body] of SEED) remote[id] = {id, title, body, deleted: false, updated: Date.now(), rev: 1};
+    }
+    write = merge(remote, sent) || write;
+    if (!write) return Object.values(remote);
+    const res = await github(`/repos/${cfg.repo}/contents/notes.json`, {method: 'PUT',
+      body: JSON.stringify({message: 'Sync notes', content: toBase64(JSON.stringify({notes: remote}, null, 1)), ...(sha && {sha})})});
+    if (res.ok) return Object.values(remote);
+    if (res.status !== 409 && res.status !== 422) throw failure(res.status);
+    await new Promise(r => setTimeout(r, 300 + Math.random() * 700));   // another device wrote first
+  }
+  throw new Error('busy');
+}
+
+let syncing = false, again = false, timer;
+function queueSync(ms = 4000) { clearTimeout(timer); timer = setTimeout(sync, ms); }
+async function sync() {
+  if (!cfg) return;
+  if (syncing) { again = true; return; }
+  syncing = true;
+  const sent = Object.values(notes).filter(n => n.dirty).map(n => ({...n}));
+  try {
+    const changed = apply(await exchange(sent), sent);
+    status('Synced', 'ok'); $('warn').hidden = true;
+    if (changed) refresh();
+  } catch (e) {
+    status('Saved on device', 'off');
+    if (e.status === 401) warn('GitHub rejected your token. It may have expired. Tap "Saved on device" to enter a new one.');
+    else if (e.status === 403 || e.status === 404) warn('GitHub refused the change. The token needs "Contents: Read and write" on your notes repository.');
+  } finally {
+    syncing = false;
+    if (again) { again = false; queueSync(1500); }
+  }
+}
+
+/* ---------- connect screen ---------- */
+function showConnect() {
+  const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
+  $('repo').value = cfg?.repo || (owner && owner + '/brain-data');
+  $('token').value = ''; $('later').hidden = !cfg; $('connectError').hidden = true; $('connect').hidden = false;
+}
+$('later').onclick = () => { $('connect').hidden = true; };
+$('sync').onclick = showConnect;
+$('connectForm').onsubmit = async e => {
+  e.preventDefault();
+  const repo = $('repo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, ''), token = $('token').value.trim();
+  const fail = text => { $('connectError').textContent = text; $('connectError').hidden = false; };
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail('Write the repository as username/brain-data.');
+  try {
+    const res = await github(`/repos/${repo}`, {}, token);
+    if (res.status === 401) return fail('GitHub did not accept that token.');
+    if (!res.ok) return fail('That token cannot see this repository. Check the name and the token\'s repository access.');
+    if (!(await res.json()).private) return fail('That repository is public. Make it private so nobody can read your notes.');
+  } catch (err) { return fail('Could not reach GitHub. Check your connection.'); }
+  cfg = {repo, token};
+  localStorage.setItem(CONFIG, JSON.stringify(cfg));
+  $('connect').hidden = true; status('Syncing');
+  navigator.storage?.persist?.();
+  await sync();
+  for (let i = 0; i < 260; i++) step();
+  fit();
+};
+
+function apply(remote, sent) {
+  const before = JSON.stringify(notes);
+  const sentById = Object.fromEntries(sent.map(n => [n.id, n]));
+  const seen = new Set();
+  for (const r of remote) {
+    seen.add(r.id);
+    const local = notes[r.id], s = sentById[r.id];
+    if (!local || !local.dirty) { notes[r.id] = r; continue; }
+    if (!s) continue;                          // edited while the request was out: send next time
+    const same = ['title', 'body', 'deleted'];
+    if (same.every(k => local[k] === s[k])) notes[r.id] = r;
+    else if (same.every(k => r[k] === s[k])) local.base = local.rev = r.rev;
+  }
+  for (const n of Object.values(notes))        // the server lost a note: give it back
+    if (!seen.has(n.id) && !n.dirty) Object.assign(n, {dirty: true, base: 0});
+  if (Object.values(notes).some(n => n.dirty)) again = true;
+  persist();
+  return before !== JSON.stringify(notes);
+}
+function touch(n) {
+  if (!n.dirty) { n.base = n.rev || 0; n.dirty = true; }
+  n.updated = Date.now();
+  persist(); queueSync();
+}
+
+/* ---------- notes and links ---------- */
+const live = () => Object.values(notes).filter(n => !n.deleted);
+const norm = t => t.trim().toLowerCase();
+const byTitle = t => live().find(n => norm(n.title) === norm(t));
+const LINK = /\[\[([^\[\]|\n]+?)(?:\|([^\[\]\n]+?))?\]\]/g;
+const linksOf = n => [...n.body.matchAll(LINK)].map(m => m[1].trim()).filter(Boolean);
+function uniqueTitle(base, skipId) {
+  let title = base, i = 2;
+  while (live().some(n => n.id !== skipId && norm(n.title) === norm(title))) title = `${base} ${i++}`;
+  return title;
+}
+function create(title) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const n = notes[id] = {id, title: uniqueTitle(title || 'Untitled'), body: '', deleted: false, rev: 0};
+  touch(n);
+  return n;
+}
+function openTitle(t) { open((byTitle(t) || create(t)).id); }
+
+/* ---------- views ---------- */
+let current = null, view = 'graph', reading = false;
+const mobile = () => matchMedia('(max-width:720px)').matches;
+
+function go(v) {
+  commitTitle();
+  if (v === 'note' && (!current || !notes[current] || notes[current].deleted)) {
+    const first = live().sort((a, b) => b.updated - a.updated)[0] || create();
+    current = first.id;
+  }
+  if (v === 'list' && !mobile()) v = 'graph';
+  view = v; document.body.dataset.view = v; hideSuggest();
+  refresh();
+}
+function open(id) { commitTitle(); current = id; go('note'); $('noteView').scrollTop = 0; }
+
+function refresh() {
+  const shown = view === 'list' ? null : view;
+  $('graphView').hidden = shown !== 'graph';
+  $('noteView').hidden = shown !== 'note';
+  $('fit').hidden = shown !== 'graph';
+  $('mode').hidden = $('del').hidden = shown !== 'note';
+  document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === view));
+  drawList();
+  if (shown === 'note') drawNote();
+  buildGraph();
+}
+function drawList() {
+  const q = $('search').value.trim().toLowerCase();
+  const rows = live().filter(n => !q || (n.title + '\n' + n.body).toLowerCase().includes(q))
+    .sort((a, b) => b.updated - a.updated);
+  $('list').replaceChildren(...rows.map(n => {
+    const b = document.createElement('button');
+    b.className = 'item' + (n.id === current && view === 'note' ? ' on' : '');
+    const t = document.createElement('b'), s = document.createElement('span');
+    t.textContent = n.title || 'Untitled';
+    s.textContent = n.body.replace(LINK, (m, a, alias) => alias || a).replace(/[#*`>\[\]-]/g, '').trim().slice(0, 80) || 'Empty note';
+    b.append(t, s); b.onclick = () => open(n.id);
+    return b;
+  }));
+  if (!rows.length) $('list').innerHTML = `<div class="empty">${q ? 'No matches.' : 'No notes yet.'}</div>`;
+}
+function drawNote() {
+  const n = notes[current];
+  if (!n || n.deleted) { current = null; view = 'graph'; document.body.dataset.view = view; return refresh(); }
+  if (document.activeElement !== $('title') || $('title').dataset.id !== n.id) { $('title').value = $('title').dataset.shown = n.title; $('title').dataset.id = n.id; }
+  if ($('body').value !== n.body) {
+    const {selectionStart: a, selectionEnd: b} = $('body');
+    $('body').value = n.body;
+    if (document.activeElement === $('body')) $('body').setSelectionRange(a, b);
+  }
+  $('body').hidden = reading; $('preview').hidden = !reading;
+  $('title').readOnly = reading;
+  $('mode').textContent = reading ? 'Edit' : 'Read';
+  if (reading) $('preview').innerHTML = markdown(n.body); else grow();
+  const back = live().filter(o => o.id !== n.id && linksOf(o).some(l => norm(l) === norm(n.title)));
+  drawChips([['Linked from', back.map(o => o.title)], ['Links to', [...new Set(linksOf(n))]]]);
+}
+function drawChips(groups) {
+  $('backlinks').replaceChildren(...groups.filter(g => g[1].length).map(([label, titles]) => {
+    const div = document.createElement('div'), h = document.createElement('h4');
+    h.textContent = label; div.append(h);
+    for (const t of titles) {
+      const c = document.createElement('button');
+      c.className = 'chip'; c.textContent = t; c.onclick = () => openTitle(t); div.append(c);
+    }
+    return div;
+  }));
+  $('backlinks').hidden = !$('backlinks').children.length;
+}
+function grow() {
+  const t = $('body'), top = $('noteView').scrollTop;
+  t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px';
+  $('noteView').scrollTop = top;
+}
+
+/* ---------- markdown (input is escaped before any tag is added) ---------- */
+const esc = s => s.replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function inline(raw) {
+  const held = [];
+  const hold = html => `\u0000${held.push(html) - 1}\u0000`;
+  let s = raw.replace(/\u0000/g, '')
+    .replace(/`([^`]+)`/g, (m, c) => hold(`<code>${esc(c)}</code>`))
+    .replace(LINK, (m, t, alias) => hold(`<a class="wiki${byTitle(t) ? '' : ' missing'}" data-title="${esc(t.trim())}">${esc(alias || t)}</a>`))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`));
+  s = esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>');
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => held[i]);
+}
+function markdown(src) {
+  const out = [], lines = src.split('\n');
+  let list = null, code = null, para = [];
+  const endPara = () => { if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; };
+  const endList = () => { if (list) out.push(`</${list}>`); list = null; };
+  lines.forEach((line, i) => {
+    let m;
+    if (code !== null) {
+      if (line.startsWith('```')) { out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); code = null; }
+      else code.push(line);
+    } else if (line.startsWith('```')) { endPara(); endList(); code = []; }
+    else if (m = line.match(/^(#{1,3})\s+(.*)/)) { endPara(); endList(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    else if (m = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.*)/)) {
+      endPara();
+      const kind = m[1] ? 'ol' : 'ul';
+      if (list !== kind) { endList(); out.push(`<${kind}>`); list = kind; }
+      const task = m[2].match(/^\[([ xX])\]\s*(.*)/);
+      out.push(task ? `<li class="task"><input type="checkbox" data-line="${i}"${task[1] === ' ' ? '' : ' checked'}>${inline(task[2])}</li>`
+        : `<li>${inline(m[2])}</li>`);
+    } else if (m = line.match(/^>\s?(.*)/)) { endPara(); endList(); out.push(`<blockquote>${inline(m[1])}</blockquote>`); }
+    else if (!line.trim()) { endPara(); endList(); }
+    else { endList(); para.push(line); }
+  });
+  if (code !== null) out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+  endPara(); endList();
+  return out.join('') || '<p style="color:var(--muted)">This note is empty.</p>';
+}
+
+/* ---------- editing ---------- */
+function commitTitle() {
+  const input = $('title'), n = notes[input.dataset.id];
+  if (!n || n.deleted || input.value === input.dataset.shown) return;
+  const wanted = input.value.replace(/[\[\]|\n]/g, '').trim() || 'Untitled';
+  if (wanted === n.title) return;
+  const old = n.title;
+  n.title = uniqueTitle(wanted, n.id); input.value = input.dataset.shown = n.title; touch(n);
+  for (const o of live()) {                    // keep links pointing at the renamed note
+    const body = o.body.replace(LINK, (m, t, alias) => norm(t) === norm(old) ? `[[${n.title}${alias ? '|' + alias : ''}]]` : m);
+    if (body !== o.body) { o.body = body; touch(o); }
+  }
+}
+$('title').onchange = () => { commitTitle(); refresh(); };
+$('title').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('body').focus(); } };
+$('body').oninput = () => {
+  const n = notes[current]; if (!n) return;
+  n.body = $('body').value; touch(n); grow(); suggest();
+};
+$('preview').onclick = e => {
+  const wiki = e.target.closest('a.wiki');
+  if (wiki) return openTitle(wiki.dataset.title);
+  if (e.target.dataset.line !== undefined) {
+    const n = notes[current], lines = n.body.split('\n'), i = +e.target.dataset.line;
+    lines[i] = lines[i].replace(/\[([ xX])\]/, e.target.checked ? '[x]' : '[ ]');
+    n.body = lines.join('\n'); touch(n);
+  }
+};
+
+let picks = [], picked = 0;
+function hideSuggest() { $('suggest').hidden = true; picks = []; }
+function suggest() {
+  const before = $('body').value.slice(0, $('body').selectionStart);
+  const m = before.match(/\[\[([^\[\]|\n]*)$/);
+  if (!m) return hideSuggest();
+  const q = norm(m[1]);
+  picks = live().filter(n => n.id !== current && norm(n.title).includes(q)).map(n => n.title).slice(0, 6);
+  if (m[1].trim() && !byTitle(m[1])) picks.push(m[1].trim());
+  picked = 0; drawSuggest();
+}
+function drawSuggest() {
+  $('suggest').hidden = !picks.length;
+  $('suggest').replaceChildren(...picks.map((t, i) => {
+    const b = document.createElement('button');
+    b.textContent = byTitle(t) ? t : `Link new note "${t}"`; if (i === picked) b.className = 'on';
+    b.onpointerdown = e => { e.preventDefault(); insertLink(t); };
+    return b;
+  }));
+}
+function insertLink(t) {
+  const el = $('body'), pos = el.selectionStart;
+  const start = el.value.slice(0, pos).lastIndexOf('[[');
+  const rest = el.value.slice(pos).replace(/^\]\]/, '');
+  el.value = el.value.slice(0, start) + `[[${t}]]` + rest;
+  el.setSelectionRange(start + t.length + 4, start + t.length + 4);
+  hideSuggest(); el.focus(); el.oninput();
+}
+$('body').onkeydown = e => {
+  if ($('suggest').hidden) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    picked = (picked + (e.key === 'ArrowDown' ? 1 : picks.length - 1)) % picks.length; drawSuggest(); e.preventDefault();
+  } else if (e.key === 'Enter' || e.key === 'Tab') { insertLink(picks[picked]); e.preventDefault(); }
+  else if (e.key === 'Escape') hideSuggest();
+};
+$('body').onblur = () => setTimeout(hideSuggest, 150);
+
+$('new').onclick = () => { reading = false; open(create().id); $('title').select(); };
+$('mode').onclick = () => { commitTitle(); reading = !reading; hideSuggest(); refresh(); };
+$('del').onclick = () => {
+  const n = notes[current];
+  if (!n || !confirm(`Delete "${n.title}"?`)) return;
+  n.deleted = true; touch(n); current = null; go(mobile() ? 'list' : 'graph');
+};
+$('search').oninput = drawList;
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+
+/* ---------- graph ---------- */
+const canvas = $('canvas'), ctx = canvas.getContext('2d');
+let nodes = [], edges = [], cam = {x: 0, y: 0, z: 1}, heat = 1, hover = null, moved = false;
+const placed = new Map();
+
+function buildGraph() {
+  const map = new Map();
+  const add = (k, title, id) => {
+    if (!map.has(k)) {
+      let p = placed.get(k);
+      if (!p) { const a = map.size * 2.4, r = 30 + 22 * Math.sqrt(map.size); p = {x: r * Math.cos(a), y: r * Math.sin(a), vx: 0, vy: 0}; placed.set(k, p); heat = 1; }
+      map.set(k, {k, title, id, p, deg: 0, near: new Set()});
+    }
+    return map.get(k);
+  };
+  for (const n of live()) add(norm(n.title), n.title, n.id);
+  const found = [], pairs = new Set();
+  for (const n of live()) {
+    const a = map.get(norm(n.title));
+    for (const t of linksOf(n)) {
+      const b = add(norm(t), t, null);
+      if (a === b) continue;
+      const pair = [a.k, b.k].sort().join('\n');
+      if (pairs.has(pair)) continue;
+      pairs.add(pair); found.push([a, b]); a.deg++; b.deg++; a.near.add(b); b.near.add(a);
+    }
+  }
+  if (map.size !== nodes.length || found.length !== edges.length) heat = Math.max(heat, .6);
+  nodes = [...map.values()]; edges = found; hover = null;
+  const count = live().length;
+  $('hint').textContent = `${count} note${count === 1 ? '' : 's'} · ${edges.length} link${edges.length === 1 ? '' : 's'}`;
+}
+function step() {
+  if (heat < .012) return;
+  for (let i = 0; i < nodes.length; i++) {
+    const a = nodes[i].p;
+    for (let j = i + 1; j < nodes.length; j++) {
+      const b = nodes[j].p;
+      let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+      if (d2 < 1) { dx = Math.random() - .5; dy = Math.random() - .5; d2 = 1; }
+      const f = 2600 / Math.max(d2, 120);
+      a.vx += dx * f * heat / Math.sqrt(d2); a.vy += dy * f * heat / Math.sqrt(d2);
+      b.vx -= dx * f * heat / Math.sqrt(d2); b.vy -= dy * f * heat / Math.sqrt(d2);
+    }
+    a.vx -= a.x * .004 * heat; a.vy -= a.y * .004 * heat;
+  }
+  for (const [{p: a}, {p: b}] of edges) {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - 95) * .02 * heat / d;
+    a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
+  }
+  for (const {p} of nodes) {
+    if (p === drag?.node?.p) { p.vx = p.vy = 0; continue; }
+    p.vx *= .82; p.vy *= .82; p.x += Math.max(-12, Math.min(12, p.vx)); p.y += Math.max(-12, Math.min(12, p.vy));
+  }
+  heat *= .99;
+}
+const radius = n => 4.5 + Math.min(9, Math.sqrt(n.deg) * 2.4);
+function draw() {
+  requestAnimationFrame(draw);
+  if (view !== 'graph') return;
+  step();
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
+  if (!w) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  ctx.translate(w / 2 + cam.x, h / 2 + cam.y); ctx.scale(cam.z, cam.z);
+  const lit = n => !hover || n === hover || hover.near.has(n);
+  for (const [a, b] of edges) {
+    const on = hover && (a === hover || b === hover);
+    ctx.strokeStyle = on ? '#a795ffdd' : hover ? '#8f7df71a' : '#8f7df74a';
+    ctx.lineWidth = (on ? 1.6 : 1) / cam.z;
+    ctx.beginPath(); ctx.moveTo(a.p.x, a.p.y); ctx.lineTo(b.p.x, b.p.y); ctx.stroke();
+  }
+  for (const n of nodes) {
+    const r = radius(n), color = !n.id ? '#565a75' : n.id === current ? '#5fe0c8' : '#9c8cff';
+    ctx.globalAlpha = lit(n) ? 1 : .22;
+    ctx.shadowColor = color; ctx.shadowBlur = n.id ? (n === hover ? 26 : 13) * dpr : 0;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.p.x, n.p.y, r, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+    if (cam.z > .55 || n === hover) {
+      ctx.fillStyle = n.id ? '#d5d7e2' : '#747891';
+      ctx.font = `${12 / Math.max(cam.z, .8)}px -apple-system, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText(n.title.length > 28 ? n.title.slice(0, 27) + '…' : n.title, n.p.x, n.p.y + r + 14 / Math.max(cam.z, .8));
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function world(x, y) {
+  const r = canvas.getBoundingClientRect();
+  return {x: (x - r.left - r.width / 2 - cam.x) / cam.z, y: (y - r.top - r.height / 2 - cam.y) / cam.z};
+}
+function nodeAt(x, y) {
+  const p = world(x, y);
+  return nodes.find(n => Math.hypot(n.p.x - p.x, n.p.y - p.y) < radius(n) + 11 / cam.z) || null;
+}
+function zoom(x, y, factor) {
+  const r = canvas.getBoundingClientRect(), before = world(x, y);
+  cam.z = Math.max(.15, Math.min(3.5, cam.z * factor));
+  cam.x = x - r.left - r.width / 2 - before.x * cam.z; cam.y = y - r.top - r.height / 2 - before.y * cam.z;
+}
+function fit() {
+  cam = {x: 0, y: 0, z: 1};
+  if (!nodes.length || !canvas.clientWidth) return;
+  const xs = nodes.map(n => n.p.x), ys = nodes.map(n => n.p.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  cam.z = Math.max(.15, Math.min(1.5, (canvas.clientWidth - 110) / (x1 - x0 || 1), (canvas.clientHeight - 110) / (y1 - y0 || 1)));
+  cam.x = -(x0 + x1) / 2 * cam.z; cam.y = -(y0 + y1) / 2 * cam.z;
+}
+$('fit').onclick = fit;
+
+const pointers = new Map();
+let drag = null, pinch = 0;
+canvas.onpointerdown = e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pointers.size === 1) { moved = false; drag = {x: e.clientX, y: e.clientY, node: nodeAt(e.clientX, e.clientY)}; hover = drag.node; }
+  else { drag = null; moved = true; pinch = 0; }
+};
+canvas.onpointermove = e => {
+  if (!pointers.has(e.pointerId)) { hover = nodeAt(e.clientX, e.clientY); canvas.style.cursor = hover ? 'pointer' : 'grab'; return; }
+  pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) zoom((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch);
+    pinch = d; return;
+  }
+  if (!drag) return;
+  if (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+  moved = true;
+  if (drag.node) { Object.assign(drag.node.p, world(e.clientX, e.clientY)); heat = Math.max(heat, .25); }
+  else { cam.x += e.clientX - drag.x; cam.y += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; }
+};
+canvas.onpointerup = canvas.onpointercancel = e => {
+  pointers.delete(e.pointerId);
+  const n = drag?.node;
+  drag = null;
+  if (e.pointerType !== 'mouse') hover = null;
+  if (e.type === 'pointerup' && n && !moved) { reading = false; n.id ? open(n.id) : openTitle(n.title); }
+};
+canvas.onwheel = e => { e.preventDefault(); zoom(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); };
+
+/* ---------- start ---------- */
+document.addEventListener('visibilitychange', () => { commitTitle(); sync(); });
+addEventListener('online', sync);
+addEventListener('storage', e => { if (e.key === STORE && e.newValue) { notes = JSON.parse(e.newValue); refresh(); } });
+setInterval(() => { if (!document.hidden) sync(); }, 30000);
+navigator.serviceWorker?.register('sw.js');
+
+refresh();
+for (let i = 0; i < 260; i++) step();
+fit();
+if (cfg) sync(); else showConnect();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
