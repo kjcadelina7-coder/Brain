@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -47,7 +47,10 @@ header{display:flex;align-items:center;gap:8px;padding:12px 18px;border-bottom:1
 .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;margin-right:auto}
 .seg button{padding:3px 14px;border-radius:7px;font-size:13px;color:var(--muted)}
 .seg button.on{background:var(--raised);color:#fff}
-#graphView{flex:1;min-height:0;position:relative;background:radial-gradient(ellipse at center,#15132a 0%,var(--bg) 68%)}
+#graphView{flex:1;min-height:0;position:relative;background:
+  radial-gradient(1px 1px at 23px 41px,#ffffff55,transparent),radial-gradient(1px 1px at 137px 113px,#a795ff66,transparent),
+  radial-gradient(1.5px 1.5px at 71px 167px,#5fe0c844,transparent),radial-gradient(ellipse at center,#1a1636 0%,var(--bg) 68%);
+  background-size:191px 173px,233px 211px,307px 281px,100% 100%}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .hint{position:absolute;left:18px;bottom:14px;color:var(--muted);font-size:12px;pointer-events:none}
 #noteView{flex:1;min-height:0;overflow-y:auto}
@@ -80,6 +83,18 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #warn{background:#3a1c25;color:#ffc4cd;font-size:13px;padding:8px 18px}
 [hidden]{display:none!important}
 #tabs{display:none}
+.foot{padding:10px 12px;border-top:1px solid var(--line)}
+.foot .btn{width:100%}
+#spin{color:#c9bfff;border-color:#8f7df766}
+#spin:hover{box-shadow:0 0 18px #8f7df780}
+#preview img{display:block;max-width:100%;height:auto;border-radius:12px;border:1px solid var(--line);margin:8px 0}
+#preview mark{background:#8f7df748;color:#fff;border-radius:4px;padding:0 3px}
+#preview hr{border:0;height:1px;background:var(--line);margin:20px 0}
+#preview h4,#preview h5,#preview h6{color:#eceef6;margin:16px 0 6px}
+#toast{position:fixed;z-index:15;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90vw;
+  background:var(--raised);border:1px solid var(--accent);border-radius:12px;padding:9px 16px;font-size:13.5px;box-shadow:0 14px 40px #000a}
+#noteView .page{animation:rise .28s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
 #sync{cursor:pointer}
 #connect{position:fixed;inset:0;z-index:20;overflow-y:auto;display:flex;padding:24px;background:radial-gradient(ellipse at top,#1a1633 0%,var(--bg) 65%)}
 #connect form{margin:auto;width:min(380px,100%)}
@@ -99,6 +114,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
   #tabs button{flex:1;padding:12px;font-size:13px;color:var(--muted)}
   #tabs button.on{color:var(--accent);font-weight:600}
   .seg{display:none}
+  .foot{display:none}
   header{justify-content:flex-end;padding:9px 14px}
   input,textarea,#search{font-size:16px}
   #title{font-size:25px}
@@ -116,6 +132,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
       <button class="btn primary" id="new" aria-label="New note">New</button>
     </div>
     <div id="list"></div>
+    <div class="foot">
+      <button class="btn" id="import">Import from Obsidian</button>
+      <input type="file" id="folder" webkitdirectory multiple hidden>
+    </div>
   </aside>
   <main>
     <div id="warn" hidden></div>
@@ -124,6 +144,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
         <button data-go="graph">Graph</button>
         <button data-go="note">Note</button>
       </div>
+      <button class="btn" id="spin">✦ Spin</button>
       <button class="btn" id="fit">Center</button>
       <button class="btn" id="mode">Read</button>
       <button class="btn danger" id="del">Delete</button>
@@ -148,6 +169,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
   </nav>
 </div>
 <div id="suggest" hidden></div>
+<div id="toast" role="status" hidden></div>
 <div id="connect" hidden>
   <form id="connectForm">
     <h1><i class="orb"></i>Brain</h1>
@@ -185,21 +207,24 @@ const SEED = [
   ['ideas', 'Ideas', '- [ ] My first idea\n\nBack to [[Welcome]]. Maybe a [[Reading list]] next?'],
 ];
 
-function github(path, options = {}, token = cfg.token) {
-  return fetch(API + path, {...options, cache: 'no-store', signal: AbortSignal.timeout(20000),
-    headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json'}});
+function github(path, options = {}, token = cfg.token, headers = {}) {
+  return fetch(API + path, {...options, cache: 'no-store', signal: AbortSignal.timeout(options.method === 'PUT' ? 90000 : 30000),
+    headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...headers}});
 }
 const failure = status => Object.assign(new Error('GitHub ' + status), {status});
-function toBase64(text) {
-  const bytes = new TextEncoder().encode(text);
+function bytesToBase64(bytes) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 }
+const toBase64 = text => bytesToBase64(new TextEncoder().encode(text));
 const fromBase64 = text => new TextDecoder().decode(Uint8Array.from(atob(text.replace(/\s/g, '')), c => c.charCodeAt(0)));
 
+let last = null;                               // copy of the last download, reused while unchanged
 async function readRemote() {
-  const res = await github(`/repos/${cfg.repo}/contents/notes.json`);
+  const cached = last && last.repo === cfg.repo ? last : null;
+  const res = await github(`/repos/${cfg.repo}/contents/notes.json`, {}, cfg.token, cached ? {'If-None-Match': cached.etag} : {});
+  if (res.status === 304 && cached) return {sha: cached.sha, remote: JSON.parse(cached.text).notes};
   if (res.status === 404) return {sha: null, remote: null};
   if (!res.ok) throw failure(res.status);
   const file = await res.json();
@@ -210,8 +235,10 @@ async function readRemote() {
     content = (await blob.json()).content;
   }
   // A damaged file throws here, so it is never overwritten.
-  const remote = JSON.parse(fromBase64(content)).notes;
+  const text = fromBase64(content), remote = JSON.parse(text).notes;
   if (!remote || typeof remote !== 'object') throw new Error('damaged');
+  const etag = res.headers.get('ETag');
+  if (etag) last = {repo: cfg.repo, etag, sha: file.sha, text};
   return {sha: file.sha, remote};
 }
 
@@ -254,10 +281,10 @@ async function exchange(sent) {
   throw new Error('busy');
 }
 
-let syncing = false, again = false, timer;
+let syncing = false, again = false, importing = false, timer;
 function queueSync(ms = 4000) { clearTimeout(timer); timer = setTimeout(sync, ms); }
 async function sync() {
-  if (!cfg) return;
+  if (!cfg || importing) return;
   if (syncing) { again = true; return; }
   syncing = true;
   const sent = Object.values(notes).filter(n => n.dirty).map(n => ({...n}));
@@ -265,6 +292,7 @@ async function sync() {
     const changed = apply(await exchange(sent), sent);
     status('Synced', 'ok'); $('warn').hidden = true;
     if (changed) refresh();
+    prefetchImages();
   } catch (e) {
     status('Saved on device', 'off');
     if (e.status === 401) warn('GitHub rejected your token. It may have expired. Tap "Saved on device" to enter a new one.');
@@ -274,6 +302,110 @@ async function sync() {
     if (again) { again = false; queueSync(1500); }
   }
 }
+
+/* ---------- images ---------- */
+const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
+const imageName = path => path.split('/').pop().trim().normalize('NFC').toLowerCase();
+const imageKey = name => new URL('files/' + encodeURIComponent(name), location.href.split('#')[0]).href;
+const imagePath = name => `/repos/${cfg.repo}/contents/files/${encodeURIComponent(name)}`;
+const imageUrls = new Map(), absent = new Set();
+
+async function cachedImage(name) {
+  const store = await caches.open('brain-files');
+  let hit = await store.match(imageKey(name));
+  if (!hit && cfg && !absent.has(name)) {
+    const res = await github(imagePath(name), {}, cfg.token, {Accept: 'application/vnd.github.raw+json'});
+    if (res.status === 404) absent.add(name);
+    if (!res.ok) return null;
+    await store.put(imageKey(name), new Response(await res.arrayBuffer()));
+    hit = await store.match(imageKey(name));
+  }
+  return hit || null;
+}
+async function imageUrl(name) {
+  if (!imageUrls.has(name)) {
+    const hit = await cachedImage(name);
+    if (!hit) return null;
+    const ext = name.split('.').pop().replace('jpg', 'jpeg');
+    imageUrls.set(name, URL.createObjectURL(new Blob([await hit.arrayBuffer()], {type: 'image/' + ext})));
+  }
+  return imageUrls.get(name);
+}
+function showImages() {
+  for (const img of $('preview').querySelectorAll('img[data-file]'))
+    imageUrl(img.dataset.file).catch(() => null).then(url => {
+      if (url) img.src = url; else img.alt = 'Image not downloaded yet: ' + img.dataset.file;
+    });
+}
+let prefetching = false;
+async function prefetchImages() {              // keep every linked image on the device for offline use
+  if (prefetching) return;
+  prefetching = true;
+  try {
+    for (const n of live())
+      for (const m of n.body.matchAll(/!\[\[([^\[\]|\n]+)/g))
+        if (IMAGE.test(m[1].trim())) await cachedImage(imageName(m[1]));
+  } catch (e) {} finally { prefetching = false; }
+}
+
+/* ---------- import from Obsidian ---------- */
+let toastTimer;
+function toast(text, ms) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = text; $('toast').hidden = false;
+  if (ms) toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
+}
+async function uploadImage(name, file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  await (await caches.open('brain-files')).put(imageKey(name), new Response(bytes));
+  absent.delete(name);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const res = await github(imagePath(name), {method: 'PUT', body: JSON.stringify({message: 'Add image', content: bytesToBase64(bytes)})});
+    if (res.ok || res.status === 422) return;  // 422: already uploaded
+    if (res.status !== 409) throw failure(res.status);
+    await new Promise(r => setTimeout(r, 500 + Math.random() * 700));
+  }
+  throw new Error('busy');
+}
+const pathId = async path => 'ob-' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(path.normalize('NFC'))))]
+  .slice(0, 10).map(b => b.toString(16).padStart(2, '0')).join('');
+
+async function importVault(files) {
+  const inner = f => (f.webkitRelativePath || f.name).split('/').slice(f.webkitRelativePath ? 1 : 0);
+  const shown = files.filter(f => !inner(f).some(part => part.startsWith('.')));
+  const pages = shown.filter(f => /\.md$/i.test(f.name)), images = shown.filter(f => IMAGE.test(f.name));
+  if (!pages.length) return toast('No notes (.md files) found in that folder.', 6000);
+  if (!confirm(`Import ${pages.length} notes and ${images.length} images? Unedited starter notes will be removed.`)) return;
+  importing = true;
+  let added = 0, failed = 0;
+  try {
+    for (const [id, title, body] of SEED) {
+      const n = notes[id];
+      if (n && !n.deleted && n.title === title && n.body === body) { n.deleted = true; touch(n); }
+    }
+    for (const file of pages) {
+      const id = await pathId(inner(file).join('/')), old = notes[id];
+      if (old && !old.deleted) continue;       // already imported: never overwrite what is in Brain
+      const name = file.name.replace(/\.md$/i, '').normalize('NFC').replace(/[\[\]|]/g, '').trim();
+      const body = (await file.text()).replace(/\r\n/g, '\n');
+      notes[id] = {id, title: uniqueTitle(name || 'Untitled', id), body, deleted: false, updated: file.lastModified,
+        rev: old?.rev || 0, base: old?.rev || 0, dirty: true};
+      added++;
+    }
+    persist(); refresh();
+    for (const [i, file] of images.entries()) {
+      toast(`Uploading image ${i + 1} of ${images.length}...`);
+      try { await uploadImage(imageName(file.name), file); } catch (e) { failed++; }
+    }
+  } finally { importing = false; }
+  toast('Saving notes...');
+  await sync();
+  toast(`Imported ${added} notes and ${images.length - failed} images.` +
+    (failed ? ` ${failed} images failed: import the same folder again to retry.` : ''), 9000);
+  go('graph'); startSpin();
+}
+$('import').onclick = () => cfg ? $('folder').click() : showConnect();
+$('folder').onchange = e => { const files = [...e.target.files]; e.target.value = ''; importVault(files); };
 
 /* ---------- connect screen ---------- */
 function showConnect() {
@@ -299,8 +431,7 @@ $('connectForm').onsubmit = async e => {
   $('connect').hidden = true; status('Syncing');
   navigator.storage?.persist?.();
   await sync();
-  for (let i = 0; i < 260; i++) step();
-  fit();
+  startSpin();
 };
 
 function apply(remote, sent) {
@@ -333,7 +464,7 @@ const live = () => Object.values(notes).filter(n => !n.deleted);
 const norm = t => t.trim().toLowerCase();
 const byTitle = t => live().find(n => norm(n.title) === norm(t));
 const LINK = /\[\[([^\[\]|\n]+?)(?:\|([^\[\]\n]+?))?\]\]/g;
-const linksOf = n => [...n.body.matchAll(LINK)].map(m => m[1].trim()).filter(Boolean);
+const linksOf = n => [...n.body.matchAll(LINK)].map(m => m[1].trim()).filter(t => t && !t.startsWith('"') && !/\.(png|jpe?g|gif|webp|pdf)$/i.test(t));
 function uniqueTitle(base, skipId) {
   let title = base, i = 2;
   while (live().some(n => n.id !== skipId && norm(n.title) === norm(title))) title = `${base} ${i++}`;
@@ -361,13 +492,13 @@ function go(v) {
   view = v; document.body.dataset.view = v; hideSuggest();
   refresh();
 }
-function open(id) { commitTitle(); current = id; go('note'); $('noteView').scrollTop = 0; }
+function open(id) { commitTitle(); current = id; reading = /!\[\[/.test(notes[id]?.body || ''); go('note'); $('noteView').scrollTop = 0; }
 
 function refresh() {
   const shown = view === 'list' ? null : view;
   $('graphView').hidden = shown !== 'graph';
   $('noteView').hidden = shown !== 'note';
-  $('fit').hidden = shown !== 'graph';
+  $('fit').hidden = $('spin').hidden = shown !== 'graph';
   $('mode').hidden = $('del').hidden = shown !== 'note';
   document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === view));
   drawList();
@@ -383,7 +514,7 @@ function drawList() {
     b.className = 'item' + (n.id === current && view === 'note' ? ' on' : '');
     const t = document.createElement('b'), s = document.createElement('span');
     t.textContent = n.title || 'Untitled';
-    s.textContent = n.body.replace(LINK, (m, a, alias) => alias || a).replace(/[#*`>\[\]-]/g, '').trim().slice(0, 80) || 'Empty note';
+    s.textContent = n.body.replace(/!\[\[[^\]]*\]\]/g, '').replace(LINK, (m, a, alias) => alias || a).replace(/[#*`>\[\]-]/g, '').trim().slice(0, 80) || 'Empty note';
     b.append(t, s); b.onclick = () => open(n.id);
     return b;
   }));
@@ -401,7 +532,7 @@ function drawNote() {
   $('body').hidden = reading; $('preview').hidden = !reading;
   $('title').readOnly = reading;
   $('mode').textContent = reading ? 'Edit' : 'Read';
-  if (reading) $('preview').innerHTML = markdown(n.body); else grow();
+  if (reading) { $('preview').innerHTML = markdown(n.body); showImages(); } else grow();
   const back = live().filter(o => o.id !== n.id && linksOf(o).some(l => norm(l) === norm(n.title)));
   drawChips([['Linked from', back.map(o => o.title)], ['Links to', [...new Set(linksOf(n))]]]);
 }
@@ -430,9 +561,11 @@ function inline(raw) {
   const hold = html => `\u0000${held.push(html) - 1}\u0000`;
   let s = raw.replace(/\u0000/g, '')
     .replace(/`([^`]+)`/g, (m, c) => hold(`<code>${esc(c)}</code>`))
-    .replace(LINK, (m, t, alias) => hold(`<a class="wiki${byTitle(t) ? '' : ' missing'}" data-title="${esc(t.trim())}">${esc(alias || t)}</a>`))
+    .replace(/!\[\[([^\[\]|\n]+?)(?:\|([^\]\n]*))?\]\]/g, (m, t, size) => !IMAGE.test(t.trim()) ? m
+      : hold(`<img data-file="${esc(imageName(t))}" alt="${esc(imageName(t))}"${/^\d+$/.test(size) ? ` width="${size}"` : ''}>`))
+    .replace(LINK, (m, t, alias) => t.trim().startsWith('"') ? m : hold(`<a class="wiki${byTitle(t) ? '' : ' missing'}" data-title="${esc(t.trim())}">${esc(alias || t)}</a>`))
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`));
-  s = esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>');
+  s = esc(s).replace(/==([^=]+)==/g, '<mark>$1</mark>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>');
   return s.replace(/\u0000(\d+)\u0000/g, (m, i) => held[i]);
 }
 function markdown(src) {
@@ -446,14 +579,19 @@ function markdown(src) {
       if (line.startsWith('```')) { out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); code = null; }
       else code.push(line);
     } else if (line.startsWith('```')) { endPara(); endList(); code = []; }
-    else if (m = line.match(/^(#{1,3})\s+(.*)/)) { endPara(); endList(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
-    else if (m = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.*)/)) {
+    else if (m = line.match(/^(#{1,6})\s+(.*)/)) { endPara(); endList(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { endPara(); endList(); out.push('<hr>'); }
+    else if (m = line.match(/^(\s*)(?:[-*]|(\d+)\.)\s+(.*)/)) {
       endPara();
-      const kind = m[1] ? 'ol' : 'ul';
-      if (list !== kind) { endList(); out.push(`<${kind}>`); list = kind; }
-      const task = m[2].match(/^\[([ xX])\]\s*(.*)/);
-      out.push(task ? `<li class="task"><input type="checkbox" data-line="${i}"${task[1] === ' ' ? '' : ' checked'}>${inline(task[2])}</li>`
-        : `<li>${inline(m[2])}</li>`);
+      const [, indent, number, text] = m;
+      const tabs = indent.split('\t').length - 1, spaces = indent.length - tabs;
+      const depth = Math.min(6, tabs + (spaces >= 2 ? Math.max(1, Math.floor(spaces / 4)) : 0));
+      const kind = number ? 'ol' : 'ul';
+      if (!list) { out.push(`<${kind}>`); list = kind; }
+      else if (list !== kind && !depth) { endList(); out.push(`<${kind}>`); list = kind; }
+      const task = text.match(/^\[([ xX])\]\s*(.*)/);
+      out.push(task ? `<li class="task" style="margin-left:${depth * 22 - 20}px"><input type="checkbox" data-line="${i}"${task[1] === ' ' ? '' : ' checked'}>${inline(task[2])}</li>`
+        : `<li style="margin-left:${depth * 22}px;list-style-type:${number ? 'decimal' : depth ? 'circle' : 'disc'}"${number ? ` value="${number}"` : ''}>${inline(text)}</li>`);
     } else if (m = line.match(/^>\s?(.*)/)) { endPara(); endList(); out.push(`<blockquote>${inline(m[1])}</blockquote>`); }
     else if (!line.trim()) { endPara(); endList(); }
     else { endList(); para.push(line); }
@@ -596,32 +734,82 @@ function step() {
   heat *= .99;
 }
 const radius = n => 4.5 + Math.min(9, Math.sqrt(n.deg) * 2.4);
-function draw() {
+const SPIN_MS = 3000;
+let spin = null;
+function startSpin() {
+  if (view !== 'graph' || !nodes.length) return;
+  for (let i = 0; i < 700 && heat >= .012; i++) step();   // settle the layout first, so it ends still
+  heat = 0; fit();
+  const xs = nodes.map(n => n.p.x), ys = nodes.map(n => n.p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  spin = {start: null, cx, cy, R: Math.max(1, ...nodes.map(n => Math.hypot(n.p.x - cx, n.p.y - cy)))};
+}
+// two full turns (so every note lands where it began), a galaxy-like twist, and a burst out from the middle
+function place(n, u) {
+  if (!spin) { n.x = n.p.x; n.y = n.p.y; return; }
+  const dx = n.p.x - spin.cx, dy = n.p.y - spin.cy, r = Math.hypot(dx, dy);
+  const eased = u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2;
+  const angle = Math.atan2(dy, dx) + eased * Math.PI * 4 + Math.sin(u * Math.PI) * 2 * (1 - r / spin.R);
+  const out = .12 + .88 * (1 - Math.pow(1 - Math.min(1, u / .6), 3));
+  n.x = spin.cx + Math.cos(angle) * r * out; n.y = spin.cy + Math.sin(angle) * r * out;
+}
+const colorOf = n => !n.id ? '#565a75' : n.id === current ? '#5fe0c8' : n.deg >= 6 ? '#f28fc6' : n.deg >= 3 ? '#6fc3ff' : '#9c8cff';
+function draw(now) {
   requestAnimationFrame(draw);
   if (view !== 'graph') return;
-  step();
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
   if (!w) return;
+  let u = 1;
+  if (spin) {
+    spin.start ??= now;
+    u = Math.max(0, (now - spin.start) / SPIN_MS);
+    if (u >= 1) { spin = null; u = 1; }
+  }
+  if (!spin) step();
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const energy = spin ? Math.sin(u * Math.PI) : 0;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (energy > 0) {                            // fade the last frame instead of clearing it: light trails
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = `rgba(0,0,0,${1 - .72 * energy})`; ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  } else ctx.clearRect(0, 0, w, h);
   ctx.translate(w / 2 + cam.x, h / 2 + cam.y); ctx.scale(cam.z, cam.z);
+  for (const n of nodes) place(n, u);
   const lit = n => !hover || n === hover || hover.near.has(n);
   for (const [a, b] of edges) {
     const on = hover && (a === hover || b === hover);
     ctx.strokeStyle = on ? '#a795ffdd' : hover ? '#8f7df71a' : '#8f7df74a';
     ctx.lineWidth = (on ? 1.6 : 1) / cam.z;
-    ctx.beginPath(); ctx.moveTo(a.p.x, a.p.y); ctx.lineTo(b.p.x, b.p.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
+  if (energy > 0) {                            // signals firing along the links
+    ctx.fillStyle = '#d9d2ff'; ctx.globalAlpha = energy;
+    edges.forEach(([a, b], i) => {
+      const t = (now / 520 + i * .37) % 1;
+      ctx.beginPath(); ctx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 1.8 / cam.z, 0, 7); ctx.fill();
+    });
+  }
+  const labels = spin ? Math.max(0, (u - .75) * 4) : 1;
   for (const n of nodes) {
-    const r = radius(n), color = !n.id ? '#565a75' : n.id === current ? '#5fe0c8' : '#9c8cff';
+    const r = radius(n), color = colorOf(n);
     ctx.globalAlpha = lit(n) ? 1 : .22;
-    ctx.shadowColor = color; ctx.shadowBlur = n.id ? (n === hover ? 26 : 13) * dpr : 0;
-    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.p.x, n.p.y, r, 0, 7); ctx.fill();
+    ctx.shadowColor = color; ctx.shadowBlur = n.id ? (n === hover ? 26 : 13 + 16 * energy) * dpr : 0;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.fill();
     ctx.shadowBlur = 0;
-    if (cam.z > .55 || n === hover) {
+  }
+  if (labels) {
+    const taken = [], px = 1 / cam.z;
+    ctx.font = `${11.5 * px}px -apple-system, sans-serif`; ctx.textAlign = 'center';
+    for (const n of [...nodes].sort((a, b) => (b === hover) - (a === hover) || b.deg - a.deg)) {
+      const text = n.title.length > 28 ? n.title.slice(0, 27) + '\u2026' : n.title;
+      const half = ctx.measureText(text).width / 2 + 3 * px, y = n.y + radius(n) + 13 * px;
+      const box = [n.x - half, y - 12 * px, n.x + half, y + 4 * px];
+      if (n !== hover && taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+      taken.push(box);
+      ctx.globalAlpha = (lit(n) ? 1 : .22) * labels;
       ctx.fillStyle = n.id ? '#d5d7e2' : '#747891';
-      ctx.font = `${12 / Math.max(cam.z, .8)}px -apple-system, sans-serif`; ctx.textAlign = 'center';
-      ctx.fillText(n.title.length > 28 ? n.title.slice(0, 27) + '…' : n.title, n.p.x, n.p.y + r + 14 / Math.max(cam.z, .8));
+      ctx.fillText(text, n.x, y);
     }
   }
   ctx.globalAlpha = 1;
@@ -647,11 +835,13 @@ function fit() {
   cam.z = Math.max(.15, Math.min(1.5, (canvas.clientWidth - 110) / (x1 - x0 || 1), (canvas.clientHeight - 110) / (y1 - y0 || 1)));
   cam.x = -(x0 + x1) / 2 * cam.z; cam.y = -(y0 + y1) / 2 * cam.z;
 }
-$('fit').onclick = fit;
+$('fit').onclick = () => { spin = null; fit(); };
+$('spin').onclick = startSpin;
 
 const pointers = new Map();
 let drag = null, pinch = 0;
 canvas.onpointerdown = e => {
+  spin = null;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
   if (pointers.size === 1) { moved = false; drag = {x: e.clientX, y: e.clientY, node: nodeAt(e.clientX, e.clientY)}; hover = drag.node; }
@@ -678,19 +868,26 @@ canvas.onpointerup = canvas.onpointercancel = e => {
   if (e.pointerType !== 'mouse') hover = null;
   if (e.type === 'pointerup' && n && !moved) { reading = false; n.id ? open(n.id) : openTitle(n.title); }
 };
-canvas.onwheel = e => { e.preventDefault(); zoom(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); };
+canvas.onwheel = e => { e.preventDefault(); spin = null; zoom(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015))); };
 
 /* ---------- start ---------- */
-document.addEventListener('visibilitychange', () => { commitTitle(); sync(); });
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  commitTitle();
+  if (document.hidden) hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > 60000) startSpin();
+  sync();
+});
 addEventListener('online', sync);
 addEventListener('storage', e => { if (e.key === STORE && e.newValue) { notes = JSON.parse(e.newValue); refresh(); } });
 setInterval(() => { if (!document.hidden) sync(); }, 30000);
 navigator.serviceWorker?.register('sw.js');
 
 refresh();
-for (let i = 0; i < 260; i++) step();
-fit();
-if (cfg) sync(); else showConnect();
+const startedEmpty = !nodes.length;
+startSpin();
+if (cfg) sync().then(() => { if (startedEmpty) startSpin(); });
+else showConnect();
 requestAnimationFrame(draw);
 </script>
 </body>
