@@ -91,6 +91,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #preview mark{background:#8f7df748;color:#fff;border-radius:4px;padding:0 3px}
 #preview hr{border:0;height:1px;background:var(--line);margin:20px 0}
 #preview h4,#preview h5,#preview h6{color:#eceef6;margin:16px 0 6px}
+#design{position:absolute;z-index:2;left:14px;top:12px;display:flex;gap:3px;padding:3px;background:#101118cc;border:1px solid var(--line);border-radius:11px;backdrop-filter:blur(8px)}
+#design button{padding:3px 14px;border-radius:8px;font-size:13px;color:var(--muted)}
+#design button.on{background:var(--accent);color:#0d0b1c;font-weight:600}
+#graphView.unique{background:
+  radial-gradient(ellipse 55% 32% at 12% 16%,#b05ac866,transparent),radial-gradient(ellipse 45% 30% at 8% 46%,#c9702a4d,transparent),
+  radial-gradient(ellipse 40% 34% at 94% 36%,#c94fa855,transparent),radial-gradient(ellipse 45% 28% at 84% 62%,#2fae7a3d,transparent),
+  radial-gradient(ellipse 60% 40% at 50% 34%,#6a4a2a55,transparent),#06060a}
 #toast{position:fixed;z-index:15;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90vw;
   background:var(--raised);border:1px solid var(--accent);border-radius:12px;padding:9px 16px;font-size:13.5px;box-shadow:0 14px 40px #000a}
 #noteView .page{animation:rise .28s ease-out}
@@ -151,6 +158,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
     </header>
     <section id="graphView">
       <canvas id="canvas" aria-label="Graph of linked notes"></canvas>
+      <div id="design" role="group" aria-label="Graph design">
+        <button data-design="og">OG</button>
+        <button data-design="unique">Unique</button>
+      </div>
       <div class="hint" id="hint"></div>
     </section>
     <section id="noteView" hidden>
@@ -706,6 +717,7 @@ function buildGraph() {
   }
   if (map.size !== nodes.length || found.length !== edges.length) heat = Math.max(heat, .6);
   nodes = [...map.values()]; edges = found; hover = null;
+  buildTree();
   const count = live().length;
   $('hint').textContent = `${count} note${count === 1 ? '' : 's'} · ${edges.length} link${edges.length === 1 ? '' : 's'}`;
 }
@@ -736,8 +748,200 @@ function step() {
 const radius = n => 4.5 + Math.min(9, Math.sqrt(n.deg) * 2.4);
 const SPIN_MS = 3000;
 let spin = null;
+
+/* ---------- "Unique" design: the notes as a glowing tree ---------- */
+let design = localStorage.getItem('brain.design') === 'unique' ? 'unique' : 'og';
+const CROWN = 300, FORK = 120;                  // crown radius, height where the trunk splits
+const view3 = {yaw: 0, pitch: .2, zoom: 1};
+let tree = [];
+const hashOf = text => { let h = 7; for (const c of text) h = (h * 31 + c.codePointAt(0)) % 2147483646; return h + 1; };
+const randomFrom = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const bend = (a, c, b, t) => mix3(mix3(a, c, t), mix3(c, b, t), t);
+
+// Most-linked notes become limbs and the notes linked to them branch off. The same notes always give the same tree.
+function buildTree() {
+  const seen = new Set(), kids = new Map(), limbs = [];
+  for (const root of [...nodes].sort((a, b) => b.deg - a.deg || a.k.localeCompare(b.k))) {
+    if (seen.has(root)) continue;
+    seen.add(root); kids.set(root, []); limbs.push(root);
+    const queue = [root];
+    for (const n of queue)
+      for (const m of n.near)
+        if (!seen.has(m)) { seen.add(m); kids.set(n, [...kids.get(n), m]); kids.set(m, []); queue.push(m); }
+  }
+  limbs.sort((a, b) => hashOf(a.k) - hashOf(b.k));        // spread the big clusters around the trunk
+  const size = n => 1 + kids.get(n).reduce((sum, c) => sum + size(c), 0);
+  let leaf = 0;
+  tree = [];
+  function grow(n, from, a0, a1, depth) {
+    const branch = {n, from, depth, size: size(n)}, mid = (a0 + a1) / 2;
+    tree.push(branch);
+    if (!kids.get(n).length) {
+      const lean = .28 + 1.2 * ((++leaf * .618) % 1), reach = CROWN * (.82 + .3 * ((leaf * .377) % 1));
+      branch.to = [reach * Math.sin(lean) * Math.cos(mid), FORK + reach * .95 * Math.cos(lean) + 12, reach * Math.sin(lean) * Math.sin(mid)];
+    } else {
+      const spread = Math.min(a1 - a0, Math.PI * 1.5);
+      branch.to = [Math.cos(mid) * 75 * (depth + 1), FORK + 45 + 40 * depth, Math.sin(mid) * 75 * (depth + 1)];
+      let at = mid - spread / 2;
+      for (const c of kids.get(n)) {
+        const width = spread * size(c) / (branch.size - 1);
+        grow(c, branch.to, at, at + width, depth + 1); at += width;
+      }
+    }
+    branch.ctrl = [from[0] + (branch.to[0] - from[0]) * .62, from[1] + (branch.to[1] - from[1]) * .08, from[2] + (branch.to[2] - from[2]) * .62];
+  }
+  const total = limbs.reduce((sum, n) => sum + size(n), 0);
+  let angle = 0;
+  for (const n of limbs) { const width = Math.PI * 2 * size(n) / total; grow(n, [0, FORK, 0], angle, angle + width, 0); angle += width; }
+  for (const b of tree) {                        // fine twigs that give the crown its texture
+    const rand = randomFrom(hashOf(b.n.k));
+    b.hue = (Math.atan2(b.to[2], b.to[0]) * 180 / Math.PI + 360) % 360;
+    b.twigs = Array.from({length: 16}, () => {
+      const t = .22 + rand() * .78, start = bend(b.from, b.ctrl, b.to, t), length = 16 + rand() * 46;
+      const out = Math.atan2(start[2], start[0]) + (rand() - .5) * 2.4;
+      const end = [start[0] + Math.cos(out) * length * .7, start[1] + length * (.15 + rand() * .75), start[2] + Math.sin(out) * length * .7];
+      return {t, start, end, ctrl: [(start[0] + end[0]) / 2, start[1] + 3, (start[2] + end[2]) / 2], phase: rand() * 7};
+    });
+  }
+}
+
+const sprites = new Map();
+function glow(hue, sat = 90) {
+  const id = hue + '/' + sat;
+  if (!sprites.has(id)) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), fill = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fill.addColorStop(0, '#fff'); fill.addColorStop(.14, `hsla(${hue},${sat}%,86%,.95)`);
+    fill.addColorStop(.42, `hsla(${hue},${sat}%,66%,.28)`); fill.addColorStop(1, `hsla(${hue},${sat}%,60%,0)`);
+    g.fillStyle = fill; g.fillRect(0, 0, 64, 64); sprites.set(id, c);
+  }
+  return sprites.get(id);
+}
+const spot = (x, y, r, hue, sat) => ctx.drawImage(glow(hue, sat), x - r, y - r, r * 2, r * 2);
+
+function drawTree(now, w, h, dpr, u) {
+  const eased = u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2;
+  const yaw = view3.yaw + eased * Math.PI * 2;   // one full turn, so it ends where it began
+  const cos = Math.cos(yaw), sin = Math.sin(yaw), cp = Math.cos(view3.pitch), sp = Math.sin(view3.pitch);
+  const tall = Math.max(1, Math.min(1.5, h / w));  // stretch upward a little on a phone
+  const scale = Math.min((w - 24) / (CROWN * 2.15), (h - 110) / ((FORK + CROWN + 90) * tall)) * view3.zoom;
+  const baseY = h / 2 + (FORK + CROWN - 30) * tall * scale / 2;
+  const project = ([x, y, z]) => {
+    const rx = x * cos - z * sin, rz = x * sin + z * cos, ry = y * cp + rz * sp, depth = rz * cp - y * sp;
+    const k = 1100 / (1100 + depth);
+    return {x: w / 2 + rx * scale * k, y: baseY - ry * tall * scale * k, k};
+  };
+  const curve = (a, c, b) => { const p = project(a), q = project(c), r = project(b); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(q.x, q.y, r.x, r.y); };
+  const line = (color, width) => { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); };
+  const clamp = v => Math.max(0, Math.min(1, v));
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = 'round';
+  // platform
+  const ring = (radius, alpha) => {
+    ctx.beginPath();
+    for (let i = 0; i <= 60; i++) { const a = i / 60 * Math.PI * 2, p = project([Math.cos(a) * radius, 0, Math.sin(a) * radius]); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+    line(`rgba(190,200,235,${alpha})`, .7);
+  };
+  for (let i = 1; i <= 11; i++) ring(i * 17, .2 - i * .011);
+  ring(245, .05); ring(300, .03);
+  ctx.beginPath();
+  for (let i = 0; i < 48; i++) {
+    const a = i / 48 * Math.PI * 2, p = project([Math.cos(a) * 24, 0, Math.sin(a) * 24]), q = project([Math.cos(a) * 187, 0, Math.sin(a) * 187]);
+    ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+  }
+  line('rgba(190,200,235,.09)', .6);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // trunk
+  const risen = clamp(u * 5), top = project([0, FORK * risen, 0]), foot = project([0, 0, 0]);
+  ctx.save(); ctx.translate(foot.x, foot.y); ctx.scale(1, .28); spot(0, 0, 90 * scale, 210, 30); ctx.restore();
+  for (let i = -4; i <= 4; i++) {
+    ctx.beginPath(); curve([i * 9, 0, i % 2 * 9], [i * 2, FORK * risen * .4, 0], [i * 1.6, FORK * risen, 0]);
+    line(`rgba(215,240,255,${.5 - Math.abs(i) * .08})`, (5 - Math.abs(i)) * 1.5 * scale);
+  }
+  for (let i = 0; i < 14; i++) {               // sparks rising through the trunk
+    const t = (now / 1700 + i / 14) % 1, p = project([Math.sin(i * 2.4) * 12 * (1 - t), FORK * t * risen, Math.cos(i * 2.4) * 12 * (1 - t)]);
+    ctx.globalAlpha = Math.sin(t * Math.PI); spot(p.x, p.y, 5 * scale, 190);
+  }
+  ctx.globalAlpha = 1;
+
+  // limbs and twigs
+  for (const b of tree) {
+    const g = clamp((u - .1 - b.depth * .13) * 2.2);
+    b.g = g;
+    if (!g) continue;
+    const ctrl = mix3(b.from, b.ctrl, g), end = bend(b.from, b.ctrl, b.to, g);
+    const a = project(b.from), z = project(end), width = (1.4 + Math.sqrt(b.size) * 1.5) * scale;
+    const shade = ctx.createLinearGradient(a.x, a.y, z.x, z.y);
+    shade.addColorStop(0, '#fffffff2'); shade.addColorStop(.45, `hsla(${b.hue},85%,86%,.75)`); shade.addColorStop(1, `hsla(${b.hue},80%,70%,.5)`);
+    ctx.beginPath(); curve(b.from, ctrl, end);
+    line(`hsla(${b.hue},85%,65%,.12)`, width * 4.5); line(shade, width);
+    ctx.beginPath();                            // two loose strands beside each limb
+    for (const off of [-16, 14]) curve(b.from, [ctrl[0] + off, ctrl[1] + Math.abs(off), ctrl[2] - off], end);
+    line(`hsla(${b.hue},80%,80%,.22)`, .7);
+    ctx.beginPath();
+    for (const t of b.twigs) if (t.t <= g) curve(t.start, t.ctrl, t.end);
+    line(`hsla(${b.hue},80%,82%,.3)`, .7);
+    for (const t of b.twigs) if (t.t <= g) {
+      const p = project(t.end);
+      ctx.globalAlpha = .55 + .45 * Math.sin(now / 650 + t.phase); spot(p.x, p.y, 4.2 * scale * p.k + 1, Math.round(b.hue / 30) * 30);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // the core
+  const core = project([0, FORK, 0]);
+  ctx.globalAlpha = risen;
+  spot(core.x, core.y - 14 * scale, 125 * scale, 40, 25); spot(core.x, core.y, 58 * scale, 186); spot(core.x, core.y, 30 * scale, 186);
+  ctx.globalAlpha = 1;
+
+  // one light per note
+  for (const b of tree) {
+    const p = project(b.to), n = b.n, big = n === hover ? 1.8 : 1;
+    n.sx = p.x; n.sy = p.y; n.shown = b.g >= 1;
+    if (!n.shown) continue;
+    const r = (10 + Math.min(10, n.deg * 1.4)) * Math.max(.6, scale) * p.k * big, hue = Math.round(b.hue / 30) * 30;
+    ctx.globalAlpha = n.id ? 1 : .4;
+    spot(p.x, p.y, r, n.id === current ? 165 : hue);
+    ctx.beginPath(); ctx.arc(p.x, p.y, r * .36, 0, 7); line(`hsla(${hue},90%,88%,.85)`, 1);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  if (hover?.shown) for (const other of hover.near) if (other.shown) {   // show the real links of the note under the pointer
+    ctx.beginPath(); ctx.moveTo(hover.sx, hover.sy);
+    ctx.quadraticCurveTo((hover.sx + other.sx) / 2, Math.min(hover.sy, other.sy) - 40, other.sx, other.sy);
+    line('#ffffffcc', 1.2);
+  }
+
+  if (spin) return;
+  const taken = [];
+  ctx.font = '11.5px -apple-system, sans-serif'; ctx.textAlign = 'center';
+  const named = [...nodes].sort((a, b) => (b === hover) - (a === hover) || b.deg - a.deg)
+    .filter((n, i) => n === hover || hover?.near.has(n) || view3.zoom > 1.5 || (i < 5 && n.deg > 1));
+  for (const n of named) {
+    const text = n.title.length > 28 ? n.title.slice(0, 27) + '\u2026' : n.title, half = ctx.measureText(text).width / 2 + 7;
+    const y = n.sy - 15, box = [n.sx - half, y - 13, n.sx + half, y + 6];
+    if (n !== hover && taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+    taken.push(box);
+    ctx.fillStyle = '#0a0a10b8'; ctx.beginPath(); ctx.roundRect(box[0], box[1], half * 2, 19, 8); ctx.fill();
+    ctx.fillStyle = '#eef0fa'; ctx.fillText(text, n.sx, y);
+  }
+}
+
+function setDesign(name) {
+  design = name; localStorage.setItem('brain.design', name);
+  hover = null; spin = null;
+  showDesign(); startSpin();
+}
+function showDesign() {
+  $('graphView').classList.toggle('unique', design === 'unique');
+  document.querySelectorAll('[data-design]').forEach(b => b.classList.toggle('on', b.dataset.design === design));
+}
 function startSpin() {
   if (view !== 'graph' || !nodes.length) return;
+  if (design === 'unique') { spin = {start: null}; return; }
   for (let i = 0; i < 700 && heat >= .012; i++) step();   // settle the layout first, so it ends still
   heat = 0; fit();
   const xs = nodes.map(n => n.p.x), ys = nodes.map(n => n.p.y);
@@ -765,8 +969,9 @@ function draw(now) {
     u = Math.max(0, (now - spin.start) / SPIN_MS);
     if (u >= 1) { spin = null; u = 1; }
   }
-  if (!spin) step();
+  if (!spin && design === 'og') step();
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  if (design === 'unique') return drawTree(now, w, h, dpr, u);
   const energy = spin ? Math.sin(u * Math.PI) : 0;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (energy > 0) {                            // fade the last frame instead of clearing it: light trails
@@ -819,10 +1024,15 @@ function world(x, y) {
   return {x: (x - r.left - r.width / 2 - cam.x) / cam.z, y: (y - r.top - r.height / 2 - cam.y) / cam.z};
 }
 function nodeAt(x, y) {
+  if (design === 'unique') {
+    const r = canvas.getBoundingClientRect(), far = n => Math.hypot(n.sx - (x - r.left), n.sy - (y - r.top));
+    return nodes.filter(n => n.shown && far(n) < 18).sort((a, b) => far(a) - far(b))[0] || null;
+  }
   const p = world(x, y);
   return nodes.find(n => Math.hypot(n.p.x - p.x, n.p.y - p.y) < radius(n) + 11 / cam.z) || null;
 }
 function zoom(x, y, factor) {
+  if (design === 'unique') { view3.zoom = Math.max(.6, Math.min(4, view3.zoom * factor)); return; }
   const r = canvas.getBoundingClientRect(), before = world(x, y);
   cam.z = Math.max(.15, Math.min(3.5, cam.z * factor));
   cam.x = x - r.left - r.width / 2 - before.x * cam.z; cam.y = y - r.top - r.height / 2 - before.y * cam.z;
@@ -835,7 +1045,8 @@ function fit() {
   cam.z = Math.max(.15, Math.min(1.5, (canvas.clientWidth - 110) / (x1 - x0 || 1), (canvas.clientHeight - 110) / (y1 - y0 || 1)));
   cam.x = -(x0 + x1) / 2 * cam.z; cam.y = -(y0 + y1) / 2 * cam.z;
 }
-$('fit').onclick = () => { spin = null; fit(); };
+$('fit').onclick = () => { spin = null; Object.assign(view3, {yaw: 0, pitch: .2, zoom: 1}); fit(); };
+document.querySelectorAll('[data-design]').forEach(b => b.onclick = () => setDesign(b.dataset.design));
 $('spin').onclick = startSpin;
 
 const pointers = new Map();
@@ -858,7 +1069,11 @@ canvas.onpointermove = e => {
   if (!drag) return;
   if (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
   moved = true;
-  if (drag.node) { Object.assign(drag.node.p, world(e.clientX, e.clientY)); heat = Math.max(heat, .25); }
+  if (design === 'unique') {
+    view3.yaw -= (e.clientX - drag.x) * .008;
+    view3.pitch = Math.max(0, Math.min(.85, view3.pitch + (e.clientY - drag.y) * .004));
+    drag.x = e.clientX; drag.y = e.clientY;
+  } else if (drag.node) { Object.assign(drag.node.p, world(e.clientX, e.clientY)); heat = Math.max(heat, .25); }
   else { cam.x += e.clientX - drag.x; cam.y += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; }
 };
 canvas.onpointerup = canvas.onpointercancel = e => {
@@ -883,6 +1098,7 @@ addEventListener('storage', e => { if (e.key === STORE && e.newValue) { notes = 
 setInterval(() => { if (!document.hidden) sync(); }, 30000);
 navigator.serviceWorker?.register('sw.js');
 
+showDesign();
 refresh();
 const startedEmpty = !nodes.length;
 startSpin();
